@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Substation – 3D Walkthrough</title>
+<style>
+ html,body{margin:0;height:100%;overflow:hidden;background:#cfe3f2;font:14px/1.4 system-ui,sans-serif;color:#fff}
+ canvas{display:block}
+ #hud{position:fixed;left:12px;top:12px;display:flex;gap:6px;flex-wrap:wrap;z-index:5}
+ button{background:#14253a;color:#fff;border:1px solid #3a5878;border-radius:6px;padding:8px 12px;font:inherit;cursor:pointer}
+ button.on{background:#2f7de1;border-color:#7fb4ff}
+ #msg{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#0009;padding:8px 14px;border-radius:8px;max-width:80vw;text-align:center;z-index:5}
+ #cap{position:fixed;left:50%;top:16px;transform:translateX(-50%);background:#0b1b2ecc;padding:8px 16px;border-radius:8px;font-weight:600;display:none;z-index:5}
+ #load{position:fixed;inset:0;background:#0b1b2e;display:flex;align-items:center;justify-content:center;z-index:9;font-size:18px}
+ #map{position:fixed;right:12px;bottom:12px;width:200px;height:110px;background:#0b1b2ecc;border:1px solid #3a5878;border-radius:6px;z-index:5}
+ #joy{position:fixed;left:24px;bottom:24px;width:120px;height:120px;border-radius:50%;background:#fff3;display:none;z-index:6;touch-action:none}
+ #joy i{position:absolute;left:40px;top:40px;width:40px;height:40px;border-radius:50%;background:#fffc}
+</style></head><body>
+<div id="load">Loading substation model…</div>
+<div id="hud">
+ <button id="bWalk" class="on">🚶 Walk</button><button id="bOrbit">🛰 Overview</button><button id="bTour">🎬 Guided tour</button>
+ <button id="bLab">🏷 Labels</button>
+</div>
+<div id="cap"></div><div id="msg">Click the scene to start walking · WASD move · mouse look · Shift run · Esc release</div>
+<canvas id="map" width="400" height="220"></canvas><div id="joy"><i></i></div>
+<script type="importmap">{"imports":{"three":"./lib/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from './lib/addons/GLTFLoader.js';
+import {OrbitControls} from './lib/addons/OrbitControls.js';
+
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=0.95;
+document.body.appendChild(renderer.domElement);
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0xbfd9ee); scene.fog=new THREE.Fog(0xcfe0ea,200,700);
+const cam=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,0.1,1500);
+scene.add(new THREE.HemisphereLight(0xdceeff,0xb88e60,1.1));
+const sun=new THREE.DirectionalLight(0xfff1d8,2.6); sun.position.set(-90,140,-60); sun.castShadow=true;
+sun.shadow.mapSize.set(4096,4096); Object.assign(sun.shadow.camera,{left:-150,right:150,top:90,bottom:-90,near:1,far:400}); sun.shadow.bias=-0.0004; scene.add(sun);
+
+const EYE=1.7; let colliders=[]; const labels=[]; let model;
+const [gltf,col]=await Promise.all([new GLTFLoader().loadAsync('./substation.glb'),fetch('./substation_colliders.json').then(r=>r.json())]);
+colliders=col.colliders; model=gltf.scene; scene.add(model);
+model.traverse(o=>{if(o.isMesh){o.castShadow=!/Ground|Roads|Pads/.test(o.name);o.receiveShadow=true;}});
+document.getElementById('load').remove();
+
+// floating name tags
+function tag(text,x,y,z){const c=document.createElement('canvas');c.width=512;c.height=96;const g=c.getContext('2d');
+ g.fillStyle='#0b1b2ee6';g.roundRect(4,4,504,88,16);g.fill();g.fillStyle='#fff';g.font='bold 40px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(text,256,50);
+ const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false,transparent:true}));
+ s.scale.set(16,3,1);s.position.set(x,y,z);s.renderOrder=9;s.visible=false;scene.add(s);labels.push(s);}
+tag('GIS Building (400 kV)',0,17,-25);tag('Control Building',-62,10,17);tag('Transformer Bays ET1–ET8',20,15,8);
+tag('Switchyard',0,15,-55);tag('Auxiliary Building',20,10,52);tag('Reactor / Capacitor banks',-80,8,45);tag('Main Gate Road',-110,6,0);
+
+// ---- modes ----
+let mode='walk'; const orbit=new OrbitControls(cam,renderer.domElement); orbit.enabled=false; orbit.maxPolarAngle=Math.PI/2.05;
+const pos=new THREE.Vector3(-106,EYE,24.5); let yaw=-Math.PI/2, pitch=0;
+const keys={}; addEventListener('keydown',e=>keys[e.code]=true); addEventListener('keyup',e=>keys[e.code]=false);
+let locked=false; const el=renderer.domElement;
+el.addEventListener('click',()=>{if(mode==='walk'&&!('ontouchstart' in window))el.requestPointerLock?.();});
+document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===el;msg.style.display=locked?'none':'block';});
+addEventListener('mousemove',e=>{if(!locked)return;yaw-=e.movementX*0.0022;pitch=Math.max(-1.3,Math.min(1.3,pitch-e.movementY*0.0022));});
+// touch: drag to look, joystick to move
+const joy=document.getElementById('joy'),knob=joy.firstElementChild;let jv={x:0,y:0};
+if('ontouchstart' in window){joy.style.display='block';msg.textContent='Drag to look · joystick to move';
+ joy.addEventListener('touchmove',e=>{e.preventDefault();const r=joy.getBoundingClientRect(),t=e.touches[0];let dx=(t.clientX-r.left-60)/50,dy=(t.clientY-r.top-60)/50;const l=Math.hypot(dx,dy);if(l>1){dx/=l;dy/=l}jv={x:dx,y:dy};knob.style.transform=`translate(${dx*30}px,${dy*30}px)`;},{passive:false});
+ joy.addEventListener('touchend',()=>{jv={x:0,y:0};knob.style.transform='';});
+ let lt;el.addEventListener('touchstart',e=>lt=e.touches[0]);el.addEventListener('touchmove',e=>{const t=e.touches[0];yaw-=(t.clientX-lt.clientX)*0.005;pitch=Math.max(-1.3,Math.min(1.3,pitch-(t.clientY-lt.clientY)*0.005));lt=t;});}
+const msg=document.getElementById('msg'),cap=document.getElementById('cap');
+
+function collide(p){const r=0.6;for(const [x0,z0,x1,z1] of colliders){const cx=Math.max(x0,Math.min(p.x,x1)),cz=Math.max(z0,Math.min(p.z,z1));const dx=p.x-cx,dz=p.z-cz,d=Math.hypot(dx,dz);
+  if(d<r){ if(d>1e-4){p.x=cx+dx/d*r;p.z=cz+dz/d*r;} else {const m=Math.min(p.x-x0,x1-p.x,p.z-z0,z1-p.z);if(m===p.x-x0)p.x=x0-r;else if(m===x1-p.x)p.x=x1+r;else if(m===p.z-z0)p.z=z0-r;else p.z=z1+r;}}}}
+
+// guided tour: [x,y,z, lookX,lookY,lookZ, caption]
+const tour=[[-112,14,48,-40,5,10,'Arriving at the south-west corner'],[-60,10,40,-20,5,-10,'Reactor & capacitor banks and the control building'],
+ [-5,16,60,20,6,-20,'Auxiliary building and transformer yard'],[40,12,30,20,8,8,'Transformer bays ET1 – ET8 with GIS bus-duct connections'],
+ [60,22,-5,0,8,-35,'400 kV GIS building – interior bus ducts run to the switchyard'],[0,18,-72,0,6,-40,'Open-air switchyard: gantries, busbars and insulators'],
+ [-80,12,-50,0,6,0,'Switchyard west side'],[0,95,110,0,0,0,'Full site overview']];
+let ti=0,tt=0,touring=false;
+function setMode(m){mode=m;touring=false;cap.style.display='none';orbit.enabled=m==='orbit';
+ for(const [id,mm] of [['bWalk','walk'],['bOrbit','orbit'],['bTour','tour']])document.getElementById(id).classList.toggle('on',m===mm);
+ if(m==='orbit'){cam.position.set(0,110,120);orbit.target.set(0,0,0);orbit.update();}
+ if(m==='tour'){touring=true;ti=0;tt=0;cap.style.display='block';cap.textContent=tour[0][6];}
+ msg.style.display=m==='walk'?'block':'none';}
+bWalk.onclick=()=>setMode('walk');bOrbit.onclick=()=>setMode('orbit');bTour.onclick=()=>setMode('tour');
+bLab.onclick=e=>{const on=!labels[0].visible;labels.forEach(l=>l.visible=on);e.target.classList.toggle('on',on);};
+addEventListener('keydown',e=>{if(e.code==='Digit1')setMode('walk');if(e.code==='Digit2')setMode('orbit');if(e.code==='Digit3')setMode('tour');});
+addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+
+const mm=document.getElementById('map').getContext('2d');
+function minimap(){mm.clearRect(0,0,400,220);mm.fillStyle='#d9b88a';mm.fillRect(0,0,400,220);const sx=x=>(x+125)/250*400,sz=z=>(z+70)/130*220;
+ mm.fillStyle='#456';for(const [x0,z0,x1,z1] of colliders)mm.fillRect(sx(x0),sz(z0),Math.max(2,sx(x1)-sx(x0)),Math.max(2,sz(z1)-sz(z0)));
+ const p=mode==='walk'?pos:cam.position;mm.fillStyle='#f33';mm.beginPath();mm.arc(sx(p.x),sz(p.z),5,0,7);mm.fill();
+ const d=new THREE.Vector3();cam.getWorldDirection(d);mm.strokeStyle='#f33';mm.lineWidth=2;mm.beginPath();mm.moveTo(sx(p.x),sz(p.z));mm.lineTo(sx(p.x)+d.x*18,sz(p.z)+d.z*18);mm.stroke();}
+
+const clock=new THREE.Clock();const tmpL=new THREE.Vector3(),tmpP=new THREE.Vector3();
+renderer.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),0.05);
+ if(mode==='walk'){const sp=(keys.ShiftLeft?9:4.2)*dt;let f=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)-jv.y,s=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+jv.x;
+  if(keys.ArrowLeft&&!keys.KeyA)yaw+=dt*1.6; if(keys.ArrowRight&&!keys.KeyD)yaw-=dt*1.6; if(keys.ArrowLeft||keys.ArrowRight)s=(keys.KeyD?1:0)-(keys.KeyA?1:0)+jv.x;
+  pos.x+=(-Math.sin(yaw)*f+Math.cos(yaw)*s)*sp;pos.z+=(-Math.cos(yaw)*f-Math.sin(yaw)*s)*sp;collide(pos);
+  pos.x=Math.max(-200,Math.min(200,pos.x));pos.z=Math.max(-120,Math.min(120,pos.z));
+  cam.position.set(pos.x,EYE,pos.z);cam.rotation.order='YXZ';cam.rotation.set(pitch,yaw,0);}
+ else if(mode==='orbit')orbit.update();
+ else if(touring){tt+=dt/6;const a=tour[ti],b=tour[(ti+1)%tour.length];if(tt>=1){tt=0;ti=(ti+1)%tour.length;cap.textContent=tour[ti][6];}
+  const k=tt*tt*(3-2*tt);cam.position.set(a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,a[2]+(b[2]-a[2])*k);
+  tmpL.set(a[3]+(b[3]-a[3])*k,a[4]+(b[4]-a[4])*k,a[5]+(b[5]-a[5])*k);cam.lookAt(tmpL);}
+ minimap();renderer.render(scene,cam);});
+window.__ready=true;
+</script></body></html>
