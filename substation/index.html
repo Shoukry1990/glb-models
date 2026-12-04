@@ -20,7 +20,7 @@
  <button id="bWalk" class="on">🚶 Walk</button><button id="bOrbit">🛰 Overview</button><button id="bTour">🎬 Guided tour</button>
  <button id="bLab">🏷 Labels</button>
 </div>
-<div id="cap"></div><div id="msg">Click the scene to start walking · WASD move · mouse look · Shift run · Esc release</div>
+<div id="cap"></div><div id="msg">Walk: WASD / arrows to move · drag (or click to capture mouse) to look · Shift to run</div>
 <canvas id="map" width="400" height="220"></canvas><div id="joy"><i></i></div>
 <script type="importmap">{"imports":{"three":"./lib/three.module.js"}}</script>
 <script type="module">
@@ -28,6 +28,9 @@ import * as THREE from 'three';
 import {GLTFLoader} from './lib/addons/GLTFLoader.js';
 import {OrbitControls} from './lib/addons/OrbitControls.js';
 
+const msg=document.getElementById('msg'),cap=document.getElementById('cap');
+function fail(t){const d=document.getElementById('load')||document.body.appendChild(Object.assign(document.createElement('div'),{id:'load'}));d.style.whiteSpace='pre-wrap';d.style.padding='24px';d.textContent='Could not start the 3D viewer:\n'+t+'\n\nOpen this page in a full browser tab (Chrome/Edge/Safari) with hardware acceleration on.';}
+addEventListener('error',e=>fail(e.message));addEventListener('unhandledrejection',e=>fail(String(e.reason&&e.reason.message||e.reason)));
 const renderer=new THREE.WebGLRenderer({antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.setSize(innerWidth,innerHeight);
 renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFShadowMap;
@@ -60,14 +63,14 @@ const keys={}; addEventListener('keydown',e=>keys[e.code]=true); addEventListene
 let locked=false; const el=renderer.domElement;
 el.addEventListener('click',()=>{if(mode==='walk'&&!('ontouchstart' in window))el.requestPointerLock?.();});
 document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===el;msg.style.display=locked?'none':'block';});
-addEventListener('mousemove',e=>{if(!locked)return;yaw-=e.movementX*0.0022;pitch=Math.max(-1.3,Math.min(1.3,pitch-e.movementY*0.0022));});
+let drag=false;el.addEventListener('mousedown',()=>drag=true);addEventListener('mouseup',()=>drag=false);
+addEventListener('mousemove',e=>{if(!locked&&!(drag&&mode==='walk'))return;yaw-=e.movementX*0.0022;pitch=Math.max(-1.3,Math.min(1.3,pitch-e.movementY*0.0022));});
 // touch: drag to look, joystick to move
 const joy=document.getElementById('joy'),knob=joy.firstElementChild;let jv={x:0,y:0};
 if('ontouchstart' in window){joy.style.display='block';msg.textContent='Drag to look · joystick to move';
  joy.addEventListener('touchmove',e=>{e.preventDefault();const r=joy.getBoundingClientRect(),t=e.touches[0];let dx=(t.clientX-r.left-60)/50,dy=(t.clientY-r.top-60)/50;const l=Math.hypot(dx,dy);if(l>1){dx/=l;dy/=l}jv={x:dx,y:dy};knob.style.transform=`translate(${dx*30}px,${dy*30}px)`;},{passive:false});
  joy.addEventListener('touchend',()=>{jv={x:0,y:0};knob.style.transform='';});
  let lt;el.addEventListener('touchstart',e=>lt=e.touches[0]);el.addEventListener('touchmove',e=>{const t=e.touches[0];yaw-=(t.clientX-lt.clientX)*0.005;pitch=Math.max(-1.3,Math.min(1.3,pitch-(t.clientY-lt.clientY)*0.005));lt=t;});}
-const msg=document.getElementById('msg'),cap=document.getElementById('cap');
 
 function collide(p){const r=0.6;for(const [x0,z0,x1,z1] of colliders){const cx=Math.max(x0,Math.min(p.x,x1)),cz=Math.max(z0,Math.min(p.z,z1));const dx=p.x-cx,dz=p.z-cz,d=Math.hypot(dx,dz);
   if(d<r){ if(d>1e-4){p.x=cx+dx/d*r;p.z=cz+dz/d*r;} else {const m=Math.min(p.x-x0,x1-p.x,p.z-z0,z1-p.z);if(m===p.x-x0)p.x=x0-r;else if(m===x1-p.x)p.x=x1+r;else if(m===p.z-z0)p.z=z0-r;else p.z=z1+r;}}}}
