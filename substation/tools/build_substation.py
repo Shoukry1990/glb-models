@@ -112,38 +112,35 @@ def label(name,px,py,yh=4.0,facing=+1):
     LABELS.append((f'Label_{name}',m))
 LABELS=[]
 tx_x=[610,745,875,1010]
-for i,tx in enumerate(tx_x):
-    g=f'Transformer_ET{2*i+1}_ET{2*i+2}'; cx,cz=X(tx),Z(404)
-    B.box(g,'pad',cx,cz,0.14,15.5*1,10.5,0.5)                         # plinth
-    B.box(g,'tx',cx,cz,0.64,11.5,6.4,8.6,True)                        # tank
-    B.box(g,'tx',cx,cz,9.24,10.2,5.6,0.6)                              # cover
-    for sx in (-1,1):                                                  # radiator banks
-        for k in range(6):
-            B.box(g,'rad',cx+sx*(6.9+k*0.7),cz,1.0,0.28,4.6,7.2)
-    for k in range(3):                                                 # HV bushings (GIS side, north)
-        bx=cx+(k-1)*3.3
-        B.cyl(g,'white',bx,9.8,cz-2.2,0.45,2.4); B.cyl(g,'insul',bx,12.2,cz-2.2,0.28,0.5)
-    for k in range(4):                                                 # LV bushings (south)
-        bx=cx+(k-1.5)*2.4
-        B.cyl(g,'insul',bx,9.8,cz+2.3,0.30,1.9)
-    B.cyl(g,'tankcap',cx-2.5,10.0,cz+0.3,0.9,5.5,axis='x',sec=18)       # conservator
-    B.box(g,'rad',cx+4,cz+1,9.8,1.2,1.2,1.3)
-    # GIS duct: 3 pipes from building south wall down to transformer HV bushings
+def transformer(g,cx,cz,hduct):
+    """one unit: ~10 m x 5.6 m tank, radiators, HV bushings (north), LV bushings (south), GIS duct drop"""
+    B.box(g,'pad',cx,cz,0.14,13.5,7.6,0.4)
+    B.box(g,'tx',cx,cz,0.54,9.6,5.0,5.6)
+    B.box(g,'tx',cx,cz,6.14,8.4,0.5,4.4)
+    for sx in (-1,1):
+        for k in range(5): B.box(g,'rad',cx+sx*(5.4+k*0.6),cz,0.9,0.24,3.6,5.2)
     for k in range(3):
-        px_=cx+(k-1)*3.3
-        B.pipe(g,'silver',(px_,8.0,Z(331)),(px_,8.0,cz-8.0),0.85,18)
-        B.pipe(g,'silver',(px_,8.0,cz-8.0),(px_,12.4,cz-2.2),0.65,16) if False else None
-        B.pipe(g,'silver',(px_,8.0,cz-8.0),(px_,8.0,cz-2.2),0.85,18)
-        B.pipe(g,'silver',(px_,8.0,cz-2.2),(px_,12.2,cz-2.2),0.6,16)
-        B.sphere(g,'silver',(px_,8.0,cz-8.0),0.85); B.sphere(g,'silver',(px_,8.0,cz-2.2),0.85)
-    # sealing-end box on building wall
-    B.box(g,'steel',cx,Z(334),6.5,11,2.2,3.2)
-    B.cols.append([cx-7.5,cz-6,cx+7.5,cz+6])
+        bx=cx+(k-1)*3.0
+        B.cyl(g,'white',bx,6.6,cz-1.4,0.38,2.0); B.cyl(g,'insul',bx,8.6,cz-1.4,0.24,0.4)
+    for k in range(4): B.cyl(g,'insul',cx+(k-1.5)*2.0,6.6,cz+1.7,0.26,1.5)
+    B.cyl(g,'tankcap',cx-2.0,6.9,cz+0.6,0.75,4.4,axis='x',sec=18)
+    for k in range(3):
+        px_=cx+(k-1)*3.0
+        B.pipe(g,'silver',(px_,hduct,Z(331)),(px_,hduct,cz-1.4),0.7,18)
+        B.pipe(g,'silver',(px_,hduct,cz-1.4),(px_,8.8,cz-1.4),0.5,14)
+        B.sphere(g,'silver',(px_,hduct,cz-1.4),0.7)
+    B.cols.append([cx-7.5,cz-4,cx+7.5,cz+4])
+for i,tx in enumerate(tx_x):
+    n=2*i+1
+    transformer(f'Transformer_ET{n}',X(tx),Z(378),8.0)
+    transformer(f'Transformer_ET{n+1}',X(tx),Z(430),11.5)
+    B.box(f'Transformer_ET{n}','steel',X(tx),Z(334),6.5,10,2.2,3.2)
+
 # fire walls
 for fx in [538,673,808,940,1075]:
     B.boxpx('FireWalls','white',fx-4,358,fx+4,455,0.14,9.5,True)
 # ET labels
-for nm,px,py in [('ET1',530,383),('ET2',530,424),('ET3',688,383),('ET4',688,424),('ET5',828,383),('ET6',828,424),('ET7',1085,382),('ET8',1090,424)]:
+for nm,px,py in [('ET1',548,378),('ET2',548,430),('ET3',684,378),('ET4',684,430),('ET5',818,378),('ET6',818,430),('ET7',1085,378),('ET8',1085,430)]:
     label(nm,px,py,4.2)
     B.box('LabelPosts','steel',X(px),Z(py),0.14,0.25,0.25,3.3)
 
